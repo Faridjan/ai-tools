@@ -1,0 +1,7 @@
+{
+  "name": "gde-my",
+  "version": "1.0.0",
+  "description": "Where are we on a multi-ticket rollout and what to do next: live status from Jira, PRs, clusters and logs, an interactive map of tickets with hover descriptions, progress from the start, what changed since last time, stalled requests with ready-to-send pings.",
+  "author": { "name": "Faridjan" },
+  "license": "MIT"
+}

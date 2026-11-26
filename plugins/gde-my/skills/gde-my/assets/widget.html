@@ -1,0 +1,102 @@
+<h2 class="sr-only" id="sr">Rollout status: progress, tickets with status and links, remaining steps.</h2>
+<style>
+#gm{position:relative;font-size:14px;color:var(--text-primary)}
+#gm .sec{font-size:13px;color:var(--text-secondary);margin:16px 0 8px}
+#gm .bar{height:10px;border-radius:999px;background:var(--bg-neutral);overflow:hidden;display:flex}
+#gm .bar span{display:block;height:100%}
+#gm .nums{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--text-secondary);margin-top:8px}
+#gm .nums b{font-weight:500;color:var(--text-primary)}
+#gm .hist{display:flex;flex-wrap:wrap;gap:6px}
+#gm .chip{font-size:12px;padding:3px 8px;border-radius:999px;background:var(--bg-success);color:var(--text-success)}
+#gm .st{display:grid;grid-template-columns:34px 1fr 120px 92px;gap:10px;align-items:center;padding:7px 10px;border:0.5px solid var(--border);border-radius:var(--radius);margin-bottom:6px}
+#gm .st .n{color:var(--text-muted);font-size:13px}#gm .st .s{font-size:12px;color:var(--text-secondary)}#gm .st .w{font-size:13px;color:var(--text-secondary)}
+#gm .p{font-size:12px;padding:2px 8px;border-radius:999px;text-align:center}
+#gm .now{background:var(--bg-accent);color:var(--text-accent)}#gm .wait{background:var(--bg-warning);color:var(--text-warning)}#gm .later{background:var(--bg-neutral);color:var(--text-secondary)}#gm .blocked{background:var(--bg-danger);color:var(--text-danger)}
+#gm .note{font-size:13px;padding:8px 12px;border:0.5px solid var(--border);border-radius:var(--radius);margin-bottom:6px;line-height:1.6}
+#gm-tip{position:absolute;display:none;max-width:300px;padding:10px 12px;background:var(--surface-2);border:0.5px solid var(--border-strong);border-radius:8px;font-size:13px;line-height:1.5;pointer-events:none;z-index:2}
+#gm-tip b{font-weight:500}
+</style>
+<div id="gm">
+<div class="sec" id="gm-title"></div>
+<div class="bar" id="gm-bar"></div>
+<div class="nums" id="gm-nums"></div>
+<div class="sec">Пройдено</div>
+<div class="hist" id="gm-hist"></div>
+<div class="sec">Тикеты</div>
+<div id="gm-graph"></div>
+<div id="gm-changes"></div>
+<div class="sec">Осталось по порядку</div>
+<div id="gm-steps"></div>
+<div id="gm-stale"></div>
+<div id="gm-tip"></div>
+</div>
+<script>
+const DATA = {
+  title: "Название выката",
+  tickets: [
+    {key:"APP-68", row:0, status:"done", label:"On Prod · код", why:"Зачем тикет", left:"", env:"код", owner:"мы"},
+    {key:"APP-72", row:1, status:"done", label:"WFP · staging", why:"Зачем тикет", left:"Что осталось", env:"staging", owner:"мы"},
+    {key:"APP-76", row:1, status:"active", label:"To Do · PR #119", why:"Зачем тикет", left:"Что осталось", env:"прод", owner:"мы"},
+    {key:"OPS-321", row:2, status:"active", label:"staging ок · прод", why:"Зачем тикет", left:"", env:"оба", owner:"DevOps"},
+    {key:"GW-new", row:3, status:"planned", label:"не заведён", why:"Зачем тикет", left:"", env:"прод", owner:"гейтвей"}
+  ],
+  links: [
+    {from:"APP-68", to:"APP-72", type:"parent"}, {from:"APP-68", to:"APP-76", type:"parent"},
+    {from:"APP-72", to:"APP-76", type:"relates"}, {from:"OPS-321", to:"APP-72", type:"blocks"},
+    {from:"OPS-321", to:"APP-76", type:"blocks"}, {from:"GW-new", to:"APP-76", type:"blocks"}
+  ],
+  done: [{id:"D1", title:"Сервер под фильтр", date:"11-10"}],
+  steps: [
+    {id:"R1", title:"Передеплой callout", ticket:"APP-72", who:"ты", status:"now"},
+    {id:"R2", title:"Gateway на проде", ticket:"OPS-321", who:"DevOps", status:"wait", since:"11-19"}
+  ],
+  changes: [],
+  stale: []
+};
+(function(){
+const S=DATA, $=id=>document.getElementById(id), NS="http://www.w3.org/2000/svg";
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const total=S.done.length+S.steps.length, d=S.done.length, pct=total?Math.round(d*100/total):0;
+const cnt=k=>S.steps.filter(x=>x.status===k).length;
+$("gm-title").textContent=S.title;
+$("sr").textContent=S.title+": "+d+" of "+total+" stages done ("+pct+"%).";
+const segs=[["var(--text-success)",d],["var(--text-accent)",cnt("now")],["var(--text-warning)",cnt("wait")],["var(--text-danger)",cnt("blocked")]];
+$("gm-bar").innerHTML=segs.map(([c,n])=>n?`<span style="width:${n*100/total}%;background:${c}"></span>`:"").join("");
+$("gm-nums").innerHTML=`<span><b>${pct}%</b> сделано</span><span>этапов: <b>${d}</b> из <b>${total}</b></span><span>сейчас: <b>${cnt("now")}</b></span><span>ждём: <b>${cnt("wait")}</b></span><span>потом: <b>${cnt("later")}</b></span>`+(cnt("blocked")?`<span>проблемы: <b>${cnt("blocked")}</b></span>`:"");
+$("gm-hist").innerHTML=S.done.map(x=>`<span class="chip" title="${esc(x.title)}">${esc(x.date)} · ${esc(x.title)}</span>`).join("");
+const rows={};S.tickets.forEach(t=>(rows[t.row]=rows[t.row]||[]).push(t));
+const rowIds=Object.keys(rows).map(Number).sort((a,b)=>a-b), H=56, GAP=16, pos={};
+rowIds.forEach((r,ri)=>{const list=rows[r],n=list.length,w=Math.min(170,(600-(n-1)*GAP)/n),tw=n*w+(n-1)*GAP,x0=(680-tw)/2;
+list.forEach((t,i)=>pos[t.key]={x:x0+i*(w+GAP),y:20+ri*110,w});});
+const vh=20+rowIds.length*110-54+60;
+const svg=document.createElementNS(NS,"svg");svg.setAttribute("width","100%");svg.setAttribute("viewBox",`0 0 680 ${vh}`);svg.setAttribute("role","img");
+svg.innerHTML=`<title>${esc(S.title)}</title><desc>Tickets, status and links</desc><defs><marker id="gm-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>`;
+const fan={};const slot=(k,side)=>{const id=k+side;fan[id]=(fan[id]||0)+1;return fan[id]-1;};
+const cnts={};S.links.forEach(l=>{[[l.from,"o"],[l.to,"i"]].forEach(([k,s])=>cnts[k+s]=(cnts[k+s]||0)+1);});
+const off=(k,s)=>{const n=cnts[k+s],i=slot(k,s);return (i-(n-1)/2)*Math.min(18,pos[k].w/(n+1));};
+S.links.forEach(l=>{const a=pos[l.from],b=pos[l.to];if(!a||!b)return;let x1,y1,x2,y2;
+if(a.y===b.y){const L=a.x<b.x;x1=L?a.x+a.w:a.x;x2=L?b.x-2:b.x+b.w+2;y1=y2=a.y+H/2;}
+else if(a.y>b.y){x1=a.x+a.w/2+off(l.from,"o");y1=a.y-2;x2=b.x+b.w/2+off(l.to,"i");y2=b.y+H+2;}
+else{x1=a.x+a.w/2+off(l.from,"o");y1=a.y+H;x2=b.x+b.w/2+off(l.to,"i");y2=b.y-2;}
+const ln=document.createElementNS(NS,"line");[["x1",x1],["y1",y1],["x2",x2],["y2",y2]].forEach(([k,v])=>ln.setAttribute(k,v));
+if(l.type==="relates"){ln.setAttribute("stroke","var(--t)");ln.setAttribute("stroke-width","1");ln.setAttribute("stroke-dasharray","4 3");}
+else{ln.setAttribute("class","arr");ln.setAttribute("marker-end","url(#gm-arrow)");}
+svg.appendChild(ln);});
+const cls={done:"c-green",active:"c-amber",blocked:"c-red"};
+S.tickets.forEach(t=>{const p=pos[t.key],g=document.createElementNS(NS,"g");
+if(cls[t.status])g.setAttribute("class",cls[t.status]);
+g.dataset.tip=`<b>${esc(t.key)}</b> · ${esc(t.label)}<br>${esc(t.why)}`+(t.left?`<br>Осталось: ${esc(t.left)}`:"")+`<br><span style="color:var(--text-secondary)">${esc(t.env)} · ${esc(t.owner)}</span>`;
+const dash=t.status==="planned"?' fill="none" stroke="var(--b)" stroke-dasharray="4 3"':"";
+g.innerHTML=`<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${H}" rx="8" stroke-width="0.5"${dash}/><text class="th" x="${p.x+p.w/2}" y="${p.y+18}" text-anchor="middle" dominant-baseline="central">${esc(t.key)}</text><text class="ts" x="${p.x+p.w/2}" y="${p.y+38}" text-anchor="middle" dominant-baseline="central">${esc(t.label)}</text>`;
+svg.appendChild(g);});
+$("gm-graph").appendChild(svg);
+const lg=document.createElement("div");lg.className="nums";lg.innerHTML=`<span style="color:var(--text-success)">■</span>сделано <span style="color:var(--text-warning)">■</span>в работе / ждём <span style="color:var(--text-danger)">■</span>проблема <span>┄</span>не заведён <span>→</span>блокирует <span>- -</span>связан`;
+$("gm-graph").appendChild(lg);
+if(S.changes.length)$("gm-changes").innerHTML=`<div class="sec">С прошлого раза</div>`+S.changes.map(c=>`<div class="note">${esc(c)}</div>`).join("");
+const lab={now:"сейчас",wait:"ждём",later:"потом",blocked:"проблема"};
+$("gm-steps").innerHTML=S.steps.map(x=>`<div class="st"><span class="n">${esc(x.id)}</span><div>${esc(x.title)}<div class="s">${esc(x.ticket)}${x.since?" · ждём с "+esc(x.since):""}</div></div><span class="w">${esc(x.who)}</span><span class="p ${x.status}">${lab[x.status]||x.status}</span></div>`).join("");
+if(S.stale.length)$("gm-stale").innerHTML=`<div class="sec">Зависло</div>`+S.stale.map(s=>`<div class="note"><b>${esc(s.ticket)}</b> · ${esc(s.days)} дн. без движения<br>${esc(s.ping)}</div>`).join("");
+const wrap=$("gm"),tip=$("gm-tip");
+svg.querySelectorAll("g[data-tip]").forEach(g=>{g.addEventListener("mousemove",e=>{tip.innerHTML=g.dataset.tip;tip.style.display="block";const r=wrap.getBoundingClientRect();let x=e.clientX-r.left+14;if(x+310>r.width)x=r.width-310;tip.style.left=Math.max(0,x)+"px";tip.style.top=(e.clientY-r.top+14)+"px";});g.addEventListener("mouseleave",()=>tip.style.display="none");});
+})();
+</script>
